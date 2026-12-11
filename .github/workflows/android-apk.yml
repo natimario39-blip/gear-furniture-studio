@@ -1,0 +1,53 @@
+name: Build Android APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Prepare the app
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+          echo '{"name":"gear-furniture-studio","version":"1.0.0","private":true}' > package.json
+          echo '{"appId":"et.gear.furniturestudio","appName":"Gear Furniture Studio","webDir":"www","android":{"backgroundColor":"#101B35"}}' > capacitor.config.json
+          npm install @capacitor/cli@6 @capacitor/core@6 @capacitor/android@6
+      - name: Bundle the Amharic font (optional)
+        continue-on-error: true
+        run: |
+          npm install @fontsource/noto-sans-ethiopic@5
+          D=node_modules/@fontsource/noto-sans-ethiopic/files
+          mkdir -p www/fonts
+          for w in 400 600 700; do
+            f=noto-sans-ethiopic-ethiopic-$w-normal.woff2
+            if [ -f "$D/$f" ]; then
+              cp "$D/$f" www/fonts/
+              echo "@font-face{font-family:'Noto Sans Ethiopic';font-weight:$w;font-display:swap;src:url($f) format('woff2')}" >> www/fonts/ethiopic.css
+            fi
+          done
+          if [ -f www/fonts/ethiopic.css ]; then
+            sed -i 's#<link rel="preconnect"#<link rel="stylesheet" href="fonts/ethiopic.css"><link rel="preconnect"#' www/index.html
+          fi
+      - name: Create the Android project
+        run: |
+          npx cap add android
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />#' android/app/src/main/AndroidManifest.xml
+          npx cap sync android
+      - name: Build the APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gear-furniture-studio-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
