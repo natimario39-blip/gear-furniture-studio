@@ -44,9 +44,13 @@ jobs:
           npx cap add android
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />#' android/app/src/main/AndroidManifest.xml
           npx cap sync android
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: App icon and splash screen (from icon.png and logo.png)
+        continue-on-error: true
         run: |
-          pip install --quiet pillow
+          python -m pip install --quiet pillow
           cat > icons.py <<'PY'
           import glob, os
           from PIL import Image, ImageDraw
@@ -80,7 +84,7 @@ jobs:
                   canvas.alpha_composite(im, ((size[0] - im.width) // 2, (size[1] - im.height) // 2))
                   canvas.convert('RGB').save(f); print('splash', f, size)
           PY
-          python3 icons.py
+          python icons.py
       - name: Build the APK
         run: |
           cd android
@@ -91,6 +95,7 @@ jobs:
           name: gear-furniture-studio-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
       - name: Publish the APK as a direct download (Releases, no zip)
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
