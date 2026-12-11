@@ -19,7 +19,7 @@ jobs:
           mkdir -p www
           cp index.html www/index.html
           echo '{"name":"gear-furniture-studio","version":"1.0.0","private":true}' > package.json
-          echo '{"appId":"et.gear.furniturestudio","appName":"Gear Furniture Studio","webDir":"www","android":{"backgroundColor":"#101B35"}}' > capacitor.config.json
+          echo '{"appId":"et.gear.furniturestudio","appName":"Gear Furniture Studio","webDir":"www","android":{"backgroundColor":"#FFFFFF"}}' > capacitor.config.json
           npm install @capacitor/cli@6 @capacitor/core@6 @capacitor/android@6
       - name: Bundle the Amharic font (optional)
         continue-on-error: true
@@ -42,6 +42,43 @@ jobs:
           npx cap add android
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />#' android/app/src/main/AndroidManifest.xml
           npx cap sync android
+      - name: App icon and splash screen (from icon.png and logo.png)
+        run: |
+          pip install --quiet pillow
+          cat > icons.py <<'PY'
+          import glob, os
+          from PIL import Image, ImageDraw
+          R = 'android/app/src/main/res'
+          def fit(src, size, scale, bg):
+              canvas = Image.new('RGBA', size, bg)
+              s = int(min(size) * scale)
+              im = src.copy(); im.thumbnail((s, s), Image.LANCZOS)
+              canvas.alpha_composite(im, ((size[0] - im.width) // 2, (size[1] - im.height) // 2))
+              return canvas
+          if os.path.exists('icon.png'):
+              icon = Image.open('icon.png').convert('RGBA')
+              for f in glob.glob(R + '/mipmap-*/ic_launcher*.png'):
+                  size = Image.open(f).size
+                  if 'foreground' in f:
+                      out = fit(icon, size, 0.62, (0, 0, 0, 0))          # adaptive icon: keep inside the safe zone
+                  else:
+                      out = fit(icon, size, 0.84, (255, 255, 255, 255))
+                      if 'round' in f:
+                          m = Image.new('L', size, 0); ImageDraw.Draw(m).ellipse([0, 0, size[0] - 1, size[1] - 1], fill=255); out.putalpha(m)
+                  out.save(f); print('icon', f, size)
+              for f in glob.glob(R + '/values/ic_launcher_background.xml'):
+                  open(f, 'w').write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FFFFFF</color>\n</resources>\n')
+          if os.path.exists('logo.png'):
+              logo = Image.open('logo.png').convert('RGBA')
+              for f in glob.glob(R + '/drawable*/splash.png'):
+                  size = Image.open(f).size
+                  canvas = Image.new('RGBA', size, (255, 255, 255, 255))
+                  w = int(min(size[0] * 0.8, size[1] * 0.8 * logo.width / logo.height))
+                  im = logo.resize((w, int(w * logo.height / logo.width)), Image.LANCZOS)
+                  canvas.alpha_composite(im, ((size[0] - im.width) // 2, (size[1] - im.height) // 2))
+                  canvas.convert('RGB').save(f); print('splash', f, size)
+          PY
+          python3 icons.py
       - name: Build the APK
         run: |
           cd android
