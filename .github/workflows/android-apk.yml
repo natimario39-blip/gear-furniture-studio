@@ -2,6 +2,8 @@ name: Build Android APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -88,3 +90,10 @@ jobs:
         with:
           name: gear-furniture-studio-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish the APK as a direct download (Releases, no zip)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk GearFurnitureStudio.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest GearFurnitureStudio.apk --title "Gear Furniture Studio" --notes "Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA::7}" --latest
